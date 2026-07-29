@@ -17,6 +17,9 @@ jobs:
     strategy:
       matrix:
         ruby:
+          - '3.2'
+          - '3.3'
+          - '3.4'
           - '4.0'
 
     steps:
@@ -28,5 +31,35 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+      - name: Install Assimp
+        run: sudo apt-get update && sudo apt-get install --yes libassimp-dev
       - name: Run the default task
         run: bundle exec rake
+        env:
+          ASSIMP_INTEGRATION: '1'
+
+  generated-bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes cmake libclang-dev zlib1g-dev
+      - name: Prepare Assimp headers
+        run: |
+          git clone --depth 1 --branch v5.4.3 https://github.com/assimp/assimp.git tmp/assimp-source
+          cmake -S tmp/assimp-source -B tmp/assimp-build \
+            -DASSIMP_BUILD_ASSIMP_TOOLS=OFF \
+            -DASSIMP_BUILD_SAMPLES=OFF \
+            -DASSIMP_BUILD_TESTS=OFF
+      - name: Verify generated declarations and ABI layouts
+        run: bundle exec rake native:verify_layout
+        env:
+          ASSIMP_INCLUDE_DIR: ${{ github.workspace }}/tmp/assimp-source/include
+          ASSIMP_CONFIG_INCLUDE_DIR: ${{ github.workspace }}/tmp/assimp-build/include

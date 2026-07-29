@@ -1,39 +1,170 @@
-# Assimp
+# assimp-ruby
 
-TODO: Delete this and the text below, and describe your gem
+Ruby bindings for [Assimp](https://github.com/assimp/assimp), providing one
+import API for OBJ, FBX, STL, PLY, DAE, 3DS, glTF, and the other formats
+supported by Assimp.
 
-Welcome to your new gem! In this directory, you'll find the files you need to be able to package up your Ruby library into a gem. Put your Ruby code in the file `lib/assimp`. To experiment with that code, run `bin/console` for an interactive prompt.
+`Assimp.import` copies native scene data into packed Ruby strings and immutable
+Ruby objects, then immediately calls `aiReleaseImport`. Returned scenes do not
+retain pointers or other native resources.
 
-## Installation
+## Requirements
 
-TODO: Replace `UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG` with your gem name right after releasing it to RubyGems.org. Please do not do it earlier due to security reasons. Alternatively, replace this section with instructions to install your gem from git if you don't plan to release to RubyGems.org.
+- Ruby 3.2 or newer
+- `ffi` 1.17
 
-Install the gem and add to the application's Gemfile by executing:
+Install the gem:
 
-```bash
-bundle add UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```sh
+bundle add assimp-ruby
 ```
 
-If bundler is not being used to manage dependencies, install the gem by executing:
+Platform gems bundle Assimp 5.4.3 for x86-64 and ARM64 Linux, Intel and Apple
+Silicon macOS, and x64 Windows. The source gem remains available for other
+platforms and searches the system for `assimp`, `libassimp.so.5`, or
+`libassimp.5.dylib`. Set an explicit path when Assimp is installed elsewhere:
 
-```bash
-gem install UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```sh
+export ASSIMP_LIBRARY_PATH=/path/to/libassimp.so.5
 ```
 
-## Usage
+The major version is checked when the first import runs. Assimp 6.x is rejected
+because its ABI differs from the 5.x ABI.
 
-TODO: Write usage instructions here
+## Importing
+
+```ruby
+require "assimp"
+
+scene = Assimp.import("model.fbx")
+scene = Assimp.import(
+  "model.obj",
+  process: %i[triangulate gen_smooth_normals flip_uvs]
+)
+
+bytes = File.binread("mesh.stl")
+scene = Assimp.import(bytes, hint: "stl")
+```
+
+Memory and IO inputs require an extension hint. File imports should be used
+when a format needs to resolve external resources such as MTL files or images.
+
+The post-process presets are:
+
+- `:realtime` (default): triangulation, vertex joining, smooth normals,
+  tangents, bone-weight limiting, cache optimization, and primitive sorting
+- `:fast`: triangulation, vertex joining, and generated normals
+- `:none`: no post-processing
+
+Every key in `Assimp::POST_PROCESS` can also be passed in an explicit array.
+
+## Scene data
+
+```ruby
+scene.meshes
+scene.materials
+scene.root
+scene.animations
+scene.textures
+scene.incomplete?
+
+scene.each_mesh_instance do |mesh, world_matrix|
+  # world_matrix is a 16-element, column-major array
+end
+```
+
+Mesh attributes are little-endian packed strings:
+
+- `positions`, `normals`: `f32x3`
+- `tangents`: `f32x4`, including handedness in `w`
+- `uv_sets`: `f32x2`
+- `colors`: `f32x4`
+- `indices`: `u32`
+
+```ruby
+mesh = scene.meshes.first
+positions = mesh.positions.unpack("e*")
+indices = mesh.indices.unpack("L<*")
+mesh.aabb
+mesh.bones
+```
+
+Materials expose normalized common values and retain every native key-value
+property as an escape hatch:
+
+```ruby
+material = scene.materials.first
+material.name
+material.base_color
+material.metallic
+material.roughness
+material.opacity
+material.two_sided?
+
+texture = material.texture(:diffuse)
+texture.path
+texture.embedded_index
+
+material["$clr.diffuse"]
+material["$tex.file", semantic: 1, index: 0]
+```
+
+Animation values use `Assimp::Vec3` and `Assimp::Quat` (`x, y, z, w`):
+
+```ruby
+animation = scene.animations.first
+animation.duration_ticks
+animation.effective_ticks_per_second
+animation.channels.first.rotation_keys
+```
+
+## Embedded images
+
+Compressed embedded images retain their encoded bytes and format hint. Raw
+images retain Assimp's BGRA bytes together with their width and height.
+Applications can pass this neutral data to an image library of their choice.
+
+## Raw mode
+
+For very large files, block-scoped raw access avoids the Ruby copy:
+
+```ruby
+Assimp.open("large.fbx") do |raw|
+  raw.native    # guarded Assimp::Native::Scene view
+  raw.meshes    # guarded non-owning FFI struct views
+end
+```
+
+All top-level raw views raise `Assimp::ReleasedError` when used after the block
+exits. Nested native structs and pointers must not be retained beyond the block.
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+```sh
+bundle install
+bundle exec rake
 
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+ASSIMP_LIBRARY_PATH=/path/to/libassimp.so.5 bundle exec rspec
+ASSIMP_LIBRARY_PATH=/path/to/libassimp.so.5 \
+  ASSIMP_STRESS=1 bundle exec rspec spec/stress_spec.rb
+```
 
-## Contributing
+The stress suite performs 1,000 imports under `GC.stress`. Test fixtures cover
+OBJ, ASCII and binary STL, PLY, and FBX. Regenerate deterministic text/binary
+fixtures with `bundle exec rake fixtures:generate`. ABI checks verify all
+generated Assimp 5.4 struct layouts against a C compiler.
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/[USERNAME]/assimp.
+Build and smoke-test a native platform gem from Assimp 5.4.3:
+
+```sh
+bundle exec rake native:smoke_gem
+```
+
+Set `ASSIMP_SOURCE_DIR` to reuse an Assimp source checkout, or
+`ASSIMP_LIBRARY_PATH` to package an already-built compatible shared library.
+Tagged releases build and verify source plus platform gems for all five
+supported platform/architecture combinations before publishing.
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+The gem is available under the [MIT License](LICENSE.txt).
