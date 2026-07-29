@@ -9,6 +9,7 @@ class BindingGenerator
   PROBE_OUTPUT = File.join(__dir__, "layout_probe.c")
   HEADERS = %w[scene.h cimport.h material.h postprocess.h version.h].freeze
   INTEGER_TYPES = {
+    type_char_u: :char,
     type_char_s: :char,
     type_schar: :int8,
     type_uchar: :uchar,

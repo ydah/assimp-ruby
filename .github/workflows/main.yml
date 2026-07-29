@@ -51,6 +51,11 @@ jobs:
           bundler-cache: true
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install --yes cmake libclang-dev zlib1g-dev
+      - name: Locate libclang
+        run: |
+          libclang="$(find /usr/lib/llvm-* -name libclang.so -print -quit)"
+          test -n "$libclang"
+          echo "LIBCLANG=$libclang" >> "$GITHUB_ENV"
       - name: Prepare Assimp headers
         run: |
           git clone --depth 1 --branch v5.4.3 https://github.com/assimp/assimp.git tmp/assimp-source
