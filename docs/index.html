@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bring 3D scenes into Ruby | assimp-ruby</title>
+  <meta name="description" content="Ruby bindings for the Assimp 5.x asset import library.">
+  <link rel="icon" href="./gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="./"><img src="./gem.svg" width="36" height="36" alt="">assimp-ruby</a>
+    <a href="./reference/">Reference Guide</a><a href="https://github.com/ydah/assimp-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Bring 3D scenes into Ruby</h1>
+    <p>Ruby bindings for the Assimp 5.x asset import library.</p>
+    <div class="actions">
+      <a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a>
+      <a href="./reference/">Reference Guide</a>
+    </div>
+  </div>
+  <div class="start" id="start">
+    <section>
+      <h2>Quick start</h2>
+      <p>Install from RubyGems with Ruby ≥ 3.2.0.</p>
+      <pre><code>gem install assimp-ruby</code></pre>
+      <a href="https://github.com/ydah/assimp-ruby#requirements">Requirements on GitHub</a>
+      <a href="https://rubygems.org/gems/assimp-ruby">Releases on RubyGems</a>
+    </section>
+    <section class="example">
+      <h2>Example <small>Ruby</small></h2>
+      <pre tabindex="0"><code>require "assimp"
+
+scene = Assimp.import("model.fbx")
+scene = Assimp.import(
+  "model.obj",
+  process: %i[triangulate gen_smooth_normals flip_uvs]
+)
+
+bytes = File.binread("mesh.stl")
+scene = Assimp.import(bytes, hint: "stl")</code></pre>
+      <a href="https://github.com/ydah/assimp-ruby#importing">View example on main <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/assimp-ruby">RubyGems</a>
+  <a href="https://github.com/ydah/assimp-ruby#readme">README</a>
+  <a href="https://github.com/ydah/assimp-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>

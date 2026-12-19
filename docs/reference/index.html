@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | assimp-ruby</title>
+  <meta name="description" content="Ruby bindings for the Assimp 5.x asset import library.">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">assimp-ruby</a>
+    <a href="https://github.com/ydah/assimp-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#requirements">Requirements</a>
+<a href="#importing">Importing</a>
+<a href="#scene-data">Scene data</a>
+<a href="#embedded-images">Embedded images</a>
+<a href="#raw-mode">Raw mode</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/assimp-ruby#readme">assimp-ruby README on main</a>. Check the <a href="https://rubygems.org/gems/assimp-ruby">published version</a> for release availability.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>Ruby 3.2 or newer</li>
+<li><code>ffi</code> 1.17</li>
+</ul>
+<p>Install the gem:</p>
+<pre><code class="language-sh">bundle add assimp-ruby
+</code></pre>
+<p>Platform gems bundle Assimp 5.4.3 for x86-64 and ARM64 Linux, Intel and Apple
+Silicon macOS, and x64 Windows. The source gem remains available for other
+platforms and searches the system for <code>assimp</code>, <code>libassimp.so.5</code>, or
+<code>libassimp.5.dylib</code>. Set an explicit path when Assimp is installed elsewhere:</p>
+<pre><code class="language-sh">export ASSIMP_LIBRARY_PATH=/path/to/libassimp.so.5
+</code></pre>
+<p>The major version is checked when the first import runs. Assimp 6.x is rejected
+because its ABI differs from the 5.x ABI.</p>
+<h2 id="importing">Importing</h2>
+<pre><code class="language-ruby">require &quot;assimp&quot;
+
+scene = Assimp.import(&quot;model.fbx&quot;)
+scene = Assimp.import(
+  &quot;model.obj&quot;,
+  process: %i[triangulate gen_smooth_normals flip_uvs]
+)
+
+bytes = File.binread(&quot;mesh.stl&quot;)
+scene = Assimp.import(bytes, hint: &quot;stl&quot;)
+</code></pre>
+<p>Memory and IO inputs require an extension hint. File imports should be used
+when a format needs to resolve external resources such as MTL files or images.</p>
+<p>The post-process presets are:</p>
+<ul>
+<li><code>:realtime</code> (default): triangulation, vertex joining, smooth normals,
+tangents, bone-weight limiting, cache optimization, and primitive sorting</li>
+<li><code>:fast</code>: triangulation, vertex joining, and generated normals</li>
+<li><code>:none</code>: no post-processing</li>
+</ul>
+<p>Every key in <code>Assimp::POST_PROCESS</code> can also be passed in an explicit array.</p>
+<h2 id="scene-data">Scene data</h2>
+<pre><code class="language-ruby">scene.meshes
+scene.materials
+scene.root
+scene.animations
+scene.textures
+scene.incomplete?
+
+scene.each_mesh_instance do |mesh, world_matrix|
+  # world_matrix is a 16-element, column-major array
+end
+</code></pre>
+<p>Mesh attributes are little-endian packed strings:</p>
+<ul>
+<li><code>positions</code>, <code>normals</code>: <code>f32x3</code></li>
+<li><code>tangents</code>: <code>f32x4</code>, including handedness in <code>w</code></li>
+<li><code>uv_sets</code>: <code>f32x2</code></li>
+<li><code>colors</code>: <code>f32x4</code></li>
+<li><code>indices</code>: <code>u32</code></li>
+</ul>
+<pre><code class="language-ruby">mesh = scene.meshes.first
+positions = mesh.positions.unpack(&quot;e*&quot;)
+indices = mesh.indices.unpack(&quot;L&lt;*&quot;)
+mesh.aabb
+mesh.bones
+</code></pre>
+<p>Materials expose normalized common values and retain every native key-value
+property as an escape hatch:</p>
+<pre><code class="language-ruby">material = scene.materials.first
+material.name
+material.base_color
+material.metallic
+material.roughness
+material.opacity
+material.two_sided?
+
+texture = material.texture(:diffuse)
+texture.path
+texture.embedded_index
+
+material[&quot;$clr.diffuse&quot;]
+material[&quot;$tex.file&quot;, semantic: 1, index: 0]
+</code></pre>
+<p>Animation values use <code>Assimp::Vec3</code> and <code>Assimp::Quat</code> (<code>x, y, z, w</code>):</p>
+<pre><code class="language-ruby">animation = scene.animations.first
+animation.duration_ticks
+animation.effective_ticks_per_second
+animation.channels.first.rotation_keys
+</code></pre>
+<h2 id="embedded-images">Embedded images</h2>
+<p>Compressed embedded images retain their encoded bytes and format hint. Raw
+images retain Assimp's BGRA bytes together with their width and height.
+Applications can pass this neutral data to an image library of their choice.</p>
+<h2 id="raw-mode">Raw mode</h2>
+<p>For very large files, block-scoped raw access avoids the Ruby copy:</p>
+<pre><code class="language-ruby">Assimp.open(&quot;large.fbx&quot;) do |raw|
+  raw.native    # guarded Assimp::Native::Scene view
+  raw.meshes    # guarded non-owning FFI struct views
+end
+</code></pre>
+<p>All top-level raw views raise <code>Assimp::ReleasedError</code> when used after the block
+exits. Nested native structs and pointers must not be retained beyond the block.</p>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/assimp-ruby">RubyGems</a>
+  <a href="https://github.com/ydah/assimp-ruby#readme">README</a>
+  <a href="https://github.com/ydah/assimp-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>
